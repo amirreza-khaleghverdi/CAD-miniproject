@@ -1,0 +1,5 @@
+﻿..\tb\tb_pkg.vhd:153:13:@11630ns:(report note): Smoothening filter: 0 mismatches out of 48
+..\tb\tb_pkg.vhd:157:13:@22710ns:(report note): Sharpening filter: 0 mismatches out of 48
+..\tb\tb_Image_filter.vhd:131:13:@22710ns:(report warning): TEST PASSED: all 48 pixels matched for both filters
+simulation finished @22710ns with status 0
+

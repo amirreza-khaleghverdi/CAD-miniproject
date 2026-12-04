@@ -1,0 +1,10 @@
+# Simulator build directories and waveforms
+sim/
+work/
+*.vcd
+*.wlf
+transcript
+
+# Python cache
+__pycache__/
+*.pyc
