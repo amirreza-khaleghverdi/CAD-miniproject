@@ -1,0 +1,7 @@
+﻿..\tb\tb_pkg.vhd:269:9:@8256110ns:(report note): Mode test: 0 mismatches out of 19200
+..\tb\tb_pkg.vhd:269:9:@16320150ns:(report note): Mode test: 0 mismatches out of 19200
+..\tb\tb_pkg.vhd:269:9:@20736190ns:(report note): Mode test: 0 mismatches out of 19200
+..\tb\tb_pkg.vhd:269:9:@25152230ns:(report note): Mode test: 0 mismatches out of 19200
+..\tb\tb_features.vhd:161:13:@25152230ns:(report warning): TEST PASSED: all 19200 pixels matched for edge and replication tests
+simulation finished @25152230ns with status 0
+

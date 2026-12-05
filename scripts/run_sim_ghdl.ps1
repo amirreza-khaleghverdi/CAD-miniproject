@@ -40,13 +40,16 @@ try {
     $sources = @(
         "..\src\image_filter_pkg.vhd",
         "..\src\RAM_64Kx8.vhd",
-        "..\src\ROM_32x9.vhd",
+        "..\src\ROM_64x9.vhd",
         "..\src\MAC.vhd",
         "..\src\Image_filter.vhd",
         "..\tb\tb_pkg.vhd",
         "..\tb\tb_Image_filter.vhd",
         "..\tb\tb_small.vhd",
-        "..\tb\tb_qqvga.vhd"
+        "..\tb\tb_qqvga.vhd",
+        "..\tb\tb_features.vhd",
+        "..\tb\tb_features_small.vhd",
+        "..\tb\tb_features_qqvga.vhd"
     )
 
     Write-Host "Analyzing VHDL sources..."
@@ -78,9 +81,11 @@ try {
 
     $smallPass = Invoke-GhdlTest -Top "tb_small" -LogFile "tb_small_log.txt"
     $qqvgaPass = Invoke-GhdlTest -Top "tb_qqvga" -LogFile "tb_qqvga_log.txt"
+    $featureSmallPass = Invoke-GhdlTest -Top "tb_features_small" -LogFile "tb_features_small_log.txt"
+    $featureQqvgaPass = Invoke-GhdlTest -Top "tb_features_qqvga" -LogFile "tb_features_qqvga_log.txt"
 
     Write-Host ""
-    if ($smallPass -and $qqvgaPass) {
+    if ($smallPass -and $qqvgaPass -and $featureSmallPass -and $featureQqvgaPass) {
         Write-Host "ALL TESTS PASSED"
         exit 0
     } else {

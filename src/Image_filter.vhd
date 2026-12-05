@@ -7,10 +7,14 @@ use work.image_filter_pkg.all;
 --
 -- Data path:
 --   Input RAM -> 3x3 sliding window -> coefficient ROM -> MAC
---             -> normalisation -> saturation/clipping -> Output RAM
+--             -> normalisation / gradient magnitude -> saturation -> Output RAM
 --
 -- Start is rising-edge triggered.  Ack is asserted when the whole image
 -- has been written and stays asserted until the next Start (or reset).
+--
+-- Phase 3 additions (all latched at the start of an operation):
+--   edge_enable = '1' selects Sobel edge detection (overrides filter_select).
+--   border_mode = '0' zero padding, '1' replication padding.
 entity Image_filter is
     generic (
         IMAGE_WIDTH  : integer := DEFAULT_IMAGE_WIDTH;
@@ -21,6 +25,8 @@ entity Image_filter is
         reset           : in  std_logic;
         start           : in  std_logic;
         filter_select   : in  std_logic;  -- '0' = smoothening, '1' = sharpening
+        edge_enable     : in  std_logic;  -- '1' = Sobel edge detection
+        border_mode     : in  std_logic;  -- '0' = zero padding, '1' = replication
 
         -- Image load interface (used by the testbench / host to fill RAM).
         load_enable     : in  std_logic;
@@ -56,12 +62,15 @@ architecture rtl of Image_filter is
     signal y   : integer range 0 to IMAGE_HEIGHT-1 := 0;
     signal tap : integer range 0 to 8              := 0;
 
-    signal filter_sel_reg : std_logic := '0';
-    signal coeff_base     : integer range 0 to SHARP_BASE := SMOOTH_BASE;
-    signal start_prev     : std_logic := '0';
-    signal ack_reg        : std_logic := '0';
+    signal mode_reg   : std_logic_vector(1 downto 0) := MODE_SMOOTH;
+    signal border_reg : std_logic := BORDER_ZERO;
+    signal pass       : std_logic := '0';  -- '0' = Gx / single pass, '1' = Gy
+    signal coeff_base : integer range 0 to SOBEL_GY_BASE := SMOOTH_BASE;
+    signal start_prev : std_logic := '0';
+    signal ack_reg    : std_logic := '0';
 
     signal acc      : signed(ACC_WIDTH-1 downto 0);
+    signal gx_reg   : signed(ACC_WIDTH-1 downto 0) := (others => '0');
     signal norm_reg : signed(ACC_WIDTH-1 downto 0) := (others => '0');
     signal sat_reg  : unsigned(PIXEL_WIDTH-1 downto 0) := (others => '0');
 
@@ -106,6 +115,26 @@ architecture rtl of Image_filter is
         return (yv + tap_row(t)) * IMAGE_WIDTH + (xv + tap_col(t));
     end function window_addr;
 
+    function clamp_coord(value : integer; lo : integer; hi : integer) return integer is
+    begin
+        if value < lo then
+            return lo;
+        elsif value > hi then
+            return hi;
+        else
+            return value;
+        end if;
+    end function clamp_coord;
+
+    function clamped_addr(xv : integer; yv : integer; t : integer) return integer is
+        variable cx : integer;
+        variable cy : integer;
+    begin
+        cx := clamp_coord(xv + tap_col(t), 0, IMAGE_WIDTH - 1);
+        cy := clamp_coord(yv + tap_row(t), 0, IMAGE_HEIGHT - 1);
+        return cy * IMAGE_WIDTH + cx;
+    end function clamped_addr;
+
 begin
 
     -- ------------------------------------------------------------------
@@ -114,16 +143,19 @@ begin
     process (clock, reset)
     begin
         if reset = '1' then
-            state          <= IDLE;
-            x              <= 0;
-            y              <= 0;
-            tap            <= 0;
-            filter_sel_reg <= '0';
-            coeff_base     <= SMOOTH_BASE;
-            start_prev     <= '0';
-            ack_reg        <= '0';
-            norm_reg       <= (others => '0');
-            sat_reg        <= (others => '0');
+            state      <= IDLE;
+            x          <= 0;
+            y          <= 0;
+            tap        <= 0;
+            mode_reg   <= MODE_SMOOTH;
+            border_reg <= BORDER_ZERO;
+            pass       <= '0';
+            coeff_base <= SMOOTH_BASE;
+            start_prev <= '0';
+            ack_reg    <= '0';
+            norm_reg   <= (others => '0');
+            sat_reg    <= (others => '0');
+            gx_reg     <= (others => '0');
 
         elsif rising_edge(clock) then
             start_prev <= start;
@@ -135,17 +167,23 @@ begin
                     end if;
 
                 when INIT =>
-                    ack_reg        <= '0';
-                    x              <= 0;
-                    y              <= 0;
-                    tap            <= 0;
-                    filter_sel_reg <= filter_select;
-                    if filter_select = '0' then
-                        coeff_base <= SMOOTH_BASE;
-                    else
+                    ack_reg <= '0';
+                    x       <= 0;
+                    y       <= 0;
+                    tap     <= 0;
+                    pass    <= '0';
+                    if edge_enable = '1' then
+                        mode_reg   <= MODE_EDGE;
+                        coeff_base <= SOBEL_GX_BASE;
+                    elsif filter_select = '1' then
+                        mode_reg   <= MODE_SHARP;
                         coeff_base <= SHARP_BASE;
+                    else
+                        mode_reg   <= MODE_SMOOTH;
+                        coeff_base <= SMOOTH_BASE;
                     end if;
-                    state <= FETCH;
+                    border_reg <= border_mode;
+                    state      <= FETCH;
 
                 when FETCH =>
                     state <= MAC_WAIT;
@@ -159,15 +197,29 @@ begin
                     end if;
 
                 when NORMALIZE =>
-                    if filter_sel_reg = '0' then
+                    if mode_reg = MODE_EDGE then
+                        if pass = '0' then
+                            -- First pass (Gx) complete: save it and start Gy.
+                            gx_reg     <= acc;
+                            pass       <= '1';
+                            tap        <= 0;
+                            coeff_base <= SOBEL_GY_BASE;
+                            state      <= FETCH;
+                        else
+                            -- Second pass (Gy) complete: |Gx| + |Gy|.
+                            norm_reg <= abs(gx_reg) + abs(acc);
+                            state    <= SATURATE;
+                        end if;
+                    elsif mode_reg = MODE_SMOOTH then
                         -- Deterministic integer division by 9 (truncation).
                         norm_reg <= to_signed(to_integer(acc) / 9, ACC_WIDTH);
+                        state    <= SATURATE;
                     else
                         norm_reg <= acc;
+                        state    <= SATURATE;
                     end if;
-                    state <= SATURATE;
 
-                -- Phase 2 innovation: hardware saturation / clipping.
+                -- Hardware saturation / clipping.
                 when SATURATE =>
                     if norm_reg < 0 then
                         sat_reg <= (others => '0');
@@ -182,7 +234,15 @@ begin
                     state <= NEXT_PIXEL;
 
                 when NEXT_PIXEL =>
-                    tap <= 0;
+                    tap  <= 0;
+                    pass <= '0';
+                    if mode_reg = MODE_EDGE then
+                        coeff_base <= SOBEL_GX_BASE;
+                    elsif mode_reg = MODE_SHARP then
+                        coeff_base <= SHARP_BASE;
+                    else
+                        coeff_base <= SMOOTH_BASE;
+                    end if;
                     if x = IMAGE_WIDTH-1 then
                         x <= 0;
                         if y = IMAGE_HEIGHT-1 then
@@ -209,7 +269,7 @@ begin
     -- ------------------------------------------------------------------
     -- Datapath control (combinational)
     -- ------------------------------------------------------------------
-    process (state, x, y, tap, coeff_base, sat_reg, ram_dout, rom_dout)
+    process (state, x, y, tap, coeff_base, border_reg, sat_reg, ram_dout, rom_dout)
     begin
         proc_addr  <= (others => '0');
         proc_din   <= (others => '0');
@@ -225,7 +285,10 @@ begin
         case state is
             when FETCH =>
                 -- Address of the current tap of the 3x3 window.
-                if in_bounds(x + tap_col(tap), y + tap_row(tap)) then
+                if border_reg = BORDER_REPLICATE then
+                    proc_addr <= std_logic_vector(
+                        to_unsigned(clamped_addr(x, y, tap), ADDR_WIDTH));
+                elsif in_bounds(x + tap_col(tap), y + tap_row(tap)) then
                     proc_addr <= std_logic_vector(
                         to_unsigned(window_addr(x, y, tap), ADDR_WIDTH));
                 else
@@ -237,8 +300,10 @@ begin
                 rom_re   <= '1';
 
             when MAC_WAIT =>
-                -- Zero padding: out-of-bounds pixels are forced to 0.
-                if in_bounds(x + tap_col(tap), y + tap_row(tap)) then
+                -- Zero padding forces out-of-bounds pixels to 0; replication
+                -- padding clamps the address in FETCH so ram_dout is valid.
+                if (border_reg = BORDER_REPLICATE) or
+                   in_bounds(x + tap_col(tap), y + tap_row(tap)) then
                     mac_pixel <= unsigned(ram_dout);
                 else
                     mac_pixel <= (others => '0');
@@ -304,7 +369,7 @@ begin
             data_out     => ram_dout
         );
 
-    rom_inst : entity work.ROM_32x9
+    rom_inst : entity work.ROM_64x9
         port map (
             clock       => clock,
             read_enable => rom_re,

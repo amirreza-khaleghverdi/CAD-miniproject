@@ -1,10 +1,132 @@
-# Simulator build directories and waveforms
+# ===========================================================================
+# Digital Image Filter in VHDL - Git ignore rules
+# ===========================================================================
+# Intentionally tracked project content:
+#   src/**/*.vhd            RTL sources
+#   tb/**/*.vhd             testbenches
+#   data/*.hex, data/*.py   test inputs and generator
+#   scripts/*               simulation and verification scripts
+#   results/*.hex           actual simulation outputs
+#   results/*.pgm           converted result images
+#   results/tb_*_log.*      actual simulation logs
+#   README.md, *.pdf        documentation and original design documents
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# Simulator build directories and temporary compilation artifacts
+# ---------------------------------------------------------------------------
 sim/
 work/
-*.vcd
-*.wlf
+work.*/
+ghdlwork/
+*.cf
+*.o
+*.ali
+*.sdb
+*.sdf
+modelsim.ini
 transcript
+transcript.*
 
-# Python cache
+# ---------------------------------------------------------------------------
+# Waveforms and simulator dumps
+# ---------------------------------------------------------------------------
+*.vcd
+*.ghw
+*.wlf
+*.fst
+*.lxt
+*.lxt2
+*.wdb
+*.vstf
+vsim.wlf
+
+# ---------------------------------------------------------------------------
+# Logs and temporary outputs
+# ---------------------------------------------------------------------------
+*.log
+*.err
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.out
+
+# ---------------------------------------------------------------------------
+# Python caches, build artifacts, and virtual environments
+# ---------------------------------------------------------------------------
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+.eggs/
+.coverage
+htmlcov/
+.tox/
+.nox/
+build/
+dist/
+.venv/
+venv/
+env/
+ENV/
+
+# ---------------------------------------------------------------------------
+# IDE / editor temporary files
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+.fleet/
+.vs/
+.settings/
+.history/
+.project
+.classpath
+*.code-workspace
+*.swp
+*.swo
+*~
+*.suo
+*.user
+
+# ---------------------------------------------------------------------------
+# OS-generated files
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------------------
+# FPGA implementation outputs (generated; project/settings files are kept)
+# ---------------------------------------------------------------------------
+*.bit
+*.sof
+*.pof
+*.rbf
+*.jed
+*.dcp
+*.sta
+*.summary
+*.smsg
+*.rpt
+db/
+incremental_db/
+output_files/
+.Xil/
+.gen/
+.cache/
+.runs/
+.sim/
+.ip_user_files/
+
+# ---------------------------------------------------------------------------
+# Explicitly keep committed results that demonstrate/verify the design
+# ---------------------------------------------------------------------------
+!results/*.hex
+!results/*.pgm
+!results/tb_*_log.*

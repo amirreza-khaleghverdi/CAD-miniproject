@@ -50,6 +50,8 @@ begin
             reset           => reset,
             start           => start,
             filter_select   => filter_select,
+            edge_enable     => '0',
+            border_mode     => '0',
             load_enable     => load_enable,
             load_address    => load_address,
             load_data       => load_data,

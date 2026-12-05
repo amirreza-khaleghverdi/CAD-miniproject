@@ -39,6 +39,27 @@ package tb_pkg is
         variable errors        : out   integer
     );
 
+    procedure run_mode_test(
+        constant mode            : in    std_logic_vector(1 downto 0);
+        constant border          : in    std_logic;
+        constant filename        : in    string;
+        constant width           : in    integer;
+        constant height          : in    integer;
+        constant count           : in    integer;
+        variable input_img       : in    image_t;
+        variable out_img         : inout image_t;
+        signal   clock           : in    std_logic;
+        signal   start           : out   std_logic;
+        signal   filter_select   : out   std_logic;
+        signal   edge_enable     : out   std_logic;
+        signal   border_mode     : out   std_logic;
+        signal   ack             : in    std_logic;
+        signal   out_read_enable : out   std_logic;
+        signal   out_address     : out   std_logic_vector(ADDR_WIDTH-1 downto 0);
+        signal   out_data        : in    std_logic_vector(PIXEL_WIDTH-1 downto 0);
+        variable errors          : out   integer
+    );
+
 end package tb_pkg;
 
 package body tb_pkg is
@@ -159,5 +180,95 @@ package body tb_pkg is
                 severity note;
         end if;
     end procedure run_filter_test;
+
+    -- Generalized runner for the Phase 3 modes: Sobel edge detection and
+    -- replication border handling, plus the original filters with any border
+    -- mode.  The reference is the shared ref_filter golden model.
+    procedure run_mode_test(
+        constant mode            : in    std_logic_vector(1 downto 0);
+        constant border          : in    std_logic;
+        constant filename        : in    string;
+        constant width           : in    integer;
+        constant height          : in    integer;
+        constant count           : in    integer;
+        variable input_img       : in    image_t;
+        variable out_img         : inout image_t;
+        signal   clock           : in    std_logic;
+        signal   start           : out   std_logic;
+        signal   filter_select   : out   std_logic;
+        signal   edge_enable     : out   std_logic;
+        signal   border_mode     : out   std_logic;
+        signal   ack             : in    std_logic;
+        signal   out_read_enable : out   std_logic;
+        signal   out_address     : out   std_logic_vector(ADDR_WIDTH-1 downto 0);
+        signal   out_data        : in    std_logic_vector(PIXEL_WIDTH-1 downto 0);
+        variable errors          : out   integer
+    ) is
+        variable actual   : integer;
+        variable expected : integer;
+    begin
+        errors := 0;
+
+        if mode = MODE_EDGE then
+            filter_select <= '0';
+            edge_enable   <= '1';
+        elsif mode = MODE_SHARP then
+            filter_select <= '1';
+            edge_enable   <= '0';
+        else
+            filter_select <= '0';
+            edge_enable   <= '0';
+        end if;
+        border_mode <= border;
+
+        -- Rising edge on start; keep it high for one clock.
+        wait until falling_edge(clock);
+        start <= '1';
+        wait until rising_edge(clock);
+        wait until falling_edge(clock);
+        start <= '0';
+
+        -- Ack is cleared in INIT and raised again in DONE.
+        if ack /= '0' then
+            wait until ack = '0';
+        end if;
+        wait until ack = '1';
+
+        -- Read back every output pixel and compare with the golden model.
+        wait until falling_edge(clock);
+        out_read_enable <= '1';
+        for i in 0 to count-1 loop
+            out_address <= std_logic_vector(to_unsigned(OUTPUT_BASE + i, ADDR_WIDTH));
+            wait until rising_edge(clock);
+            wait for 1 ns;
+            actual := to_integer(unsigned(out_data));
+            out_img(i) := actual;
+
+            expected := ref_filter(
+                input_img, width, height,
+                i mod width, i / width, mode, border);
+
+            if actual /= expected then
+                errors := errors + 1;
+                if errors <= 10 then
+                    report "Mismatch at pixel " & integer'image(i) &
+                           " (x=" & integer'image(i mod width) &
+                           ", y=" & integer'image(i / width) & ")" &
+                           " expected " & integer'image(expected) &
+                           " got " & integer'image(actual)
+                        severity error;
+                end if;
+            end if;
+
+            wait until falling_edge(clock);
+        end loop;
+        out_read_enable <= '0';
+
+        write_hex_file(filename, count, out_img);
+
+        report "Mode test: " & integer'image(errors) &
+               " mismatches out of " & integer'image(count)
+            severity note;
+    end procedure run_mode_test;
 
 end package body tb_pkg;
