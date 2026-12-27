@@ -1,0 +1,49 @@
+{C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/ROM_64x9.vhd} {1 {vcom -work work -2002 -explicit -vopt -stats=none {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/ROM_64x9.vhd}
+Model Technology ModelSim SE-64 vcom 2020.4 Compiler 2020.10 Oct 13 2020
+-- Loading package STANDARD
+-- Loading package TEXTIO
+-- Loading package std_logic_1164
+-- Loading package NUMERIC_STD
+-- Compiling entity ROM_64x9
+-- Compiling architecture rtl of ROM_64x9
+
+} {} {}} {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/RAM_64Kx8.vhd} {1 {vcom -work work -2002 -explicit -vopt -stats=none {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/RAM_64Kx8.vhd}
+Model Technology ModelSim SE-64 vcom 2020.4 Compiler 2020.10 Oct 13 2020
+-- Loading package STANDARD
+-- Loading package TEXTIO
+-- Loading package std_logic_1164
+-- Loading package NUMERIC_STD
+-- Compiling entity RAM_64Kx8
+-- Compiling architecture rtl of RAM_64Kx8
+
+} {} {}} {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/Image_filter.vhd} {0 {vcom -work work -2002 -explicit -vopt -stats=none {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/Image_filter.vhd}
+Model Technology ModelSim SE-64 vcom 2020.4 Compiler 2020.10 Oct 13 2020
+-- Loading package STANDARD
+-- Loading package TEXTIO
+-- Loading package std_logic_1164
+-- Loading package NUMERIC_STD
+** Error: (vcom-11) Could not find work.image_filter_pkg.
+** Error (suppressible): C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/Image_filter.vhd(4): (vcom-1195) Cannot find expanded name "work.image_filter_pkg".
+** Error: C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/Image_filter.vhd(4): Unknown expanded name.
+** Note: C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/Image_filter.vhd(18): VHDL Compiler exiting
+
+} {7.0 8.0 9.0 10.0} {}} {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/MAC.vhd} {1 {vcom -work work -2002 -explicit -vopt -stats=none {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/MAC.vhd}
+Model Technology ModelSim SE-64 vcom 2020.4 Compiler 2020.10 Oct 13 2020
+-- Loading package STANDARD
+-- Loading package TEXTIO
+-- Loading package std_logic_1164
+-- Loading package NUMERIC_STD
+-- Compiling entity MAC
+-- Compiling architecture rtl of MAC
+
+} {} {}} {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/image_filter_pkg.vhd} {1 {vcom -work work -2002 -explicit -vopt -stats=none {C:/Users/TOP/Desktop/uni/term 5/CAD/Digital-Image-Filter-in-VHDL/src/image_filter_pkg.vhd}
+Model Technology ModelSim SE-64 vcom 2020.4 Compiler 2020.10 Oct 13 2020
+-- Loading package STANDARD
+-- Loading package TEXTIO
+-- Loading package std_logic_1164
+-- Loading package NUMERIC_STD
+-- Compiling package image_filter_pkg
+-- Compiling package body image_filter_pkg
+-- Loading package image_filter_pkg
+
+} {} {}}
