@@ -11,14 +11,16 @@ use work.image_filter_pkg.all;
 --
 -- Start is rising-edge triggered.  Ack is asserted when the whole image
 -- has been written and stays asserted until the next Start (or reset).
+-- Busy and Ack are never high at the same time.
 --
--- Phase 3 additions (all latched at the start of an operation):
+-- Phase 3 additions (all sampled on the clock edge that accepts Start):
 --   edge_enable = '1' selects Sobel edge detection (overrides filter_select).
 --   border_mode = '0' zero padding, '1' replication padding.
 entity Image_filter is
     generic (
-        IMAGE_WIDTH  : integer := DEFAULT_IMAGE_WIDTH;
-        IMAGE_HEIGHT : integer := DEFAULT_IMAGE_HEIGHT
+        -- A value outside the range stops elaboration with an error.
+        IMAGE_WIDTH  : integer range 1 to MAX_IMAGE_WIDTH  := DEFAULT_IMAGE_WIDTH;
+        IMAGE_HEIGHT : integer range 1 to MAX_IMAGE_HEIGHT := DEFAULT_IMAGE_HEIGHT
     );
     port (
         clock           : in  std_logic;

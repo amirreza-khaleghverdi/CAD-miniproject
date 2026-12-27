@@ -9,6 +9,10 @@ package image_filter_pkg is
     constant DEFAULT_IMAGE_HEIGHT : integer := 120;
     constant DEFAULT_IMAGE_SIZE   : integer := DEFAULT_IMAGE_WIDTH * DEFAULT_IMAGE_HEIGHT;
 
+    -- Largest image Image_filter accepts.
+    constant MAX_IMAGE_WIDTH  : integer := 160;
+    constant MAX_IMAGE_HEIGHT : integer := 120;
+
     constant PIXEL_WIDTH : integer := 8;
     constant COEFF_WIDTH : integer := 9;
     constant ACC_WIDTH   : integer := 24;
