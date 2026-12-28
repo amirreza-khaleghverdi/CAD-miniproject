@@ -70,6 +70,11 @@ architecture rtl of Image_filter is
     signal start_prev : std_logic := '0';
     signal ack_reg    : std_logic := '0';
 
+    -- Describe the read issued on the previous clock (data is on ram_dout now).
+    signal rd_valid  : std_logic := '0';
+    signal rd_first  : std_logic := '0';
+    signal rd_inside : std_logic := '0';
+
     signal acc      : signed(ACC_WIDTH-1 downto 0);
     signal gx_reg   : signed(ACC_WIDTH-1 downto 0) := (others => '0');
     signal norm_reg : signed(ACC_WIDTH-1 downto 0) := (others => '0');
@@ -96,14 +101,19 @@ architecture rtl of Image_filter is
 
     signal rom_dout : std_logic_vector(COEFF_WIDTH-1 downto 0);
 
+    -- Row/column offset of each tap in the 3x3 window (no divider needed).
+    type offset_t is array (0 to 8) of integer range -1 to 1;
+    constant TAP_ROW_OFS : offset_t := (-1, -1, -1,  0, 0, 0,  1, 1, 1);
+    constant TAP_COL_OFS : offset_t := (-1,  0,  1, -1, 0, 1, -1, 0, 1);
+
     function tap_row(t : integer) return integer is
     begin
-        return (t / 3) - 1;
+        return TAP_ROW_OFS(t);
     end function tap_row;
 
     function tap_col(t : integer) return integer is
     begin
-        return (t mod 3) - 1;
+        return TAP_COL_OFS(t);
     end function tap_col;
 
     function in_bounds(px : integer; py : integer) return boolean is
@@ -157,9 +167,26 @@ begin
             norm_reg   <= (others => '0');
             sat_reg    <= (others => '0');
             gx_reg     <= (others => '0');
+            rd_valid   <= '0';
+            rd_first   <= '0';
+            rd_inside  <= '0';
 
         elsif rising_edge(clock) then
             start_prev <= start;
+
+            rd_valid  <= '0';
+            rd_first  <= '0';
+            rd_inside <= '0';
+            if state = FETCH then
+                rd_valid <= '1';
+                if tap = 0 then
+                    rd_first <= '1';
+                end if;
+                if (border_reg = BORDER_REPLICATE) or
+                   in_bounds(x + tap_col(tap), y + tap_row(tap)) then
+                    rd_inside <= '1';
+                end if;
+            end if;
 
             case state is
                 -- DONE is the resting state after an image; it accepts a
@@ -185,16 +212,17 @@ begin
                         state      <= FETCH;
                     end if;
 
+                -- One read per clock; the MAC runs one clock behind.
                 when FETCH =>
-                    state <= MAC_WAIT;
-
-                when MAC_WAIT =>
                     if tap = 8 then
-                        state <= NORMALIZE;
+                        state <= MAC_WAIT;
                     else
-                        tap   <= tap + 1;
-                        state <= FETCH;
+                        tap <= tap + 1;
                     end if;
+
+                -- Drain: the ninth pixel is accumulated here.
+                when MAC_WAIT =>
+                    state <= NORMALIZE;
 
                 when NORMALIZE =>
                     if mode_reg = MODE_EDGE then
@@ -211,8 +239,11 @@ begin
                             state    <= SATURATE;
                         end if;
                     elsif mode_reg = MODE_SMOOTH then
-                        -- Deterministic integer division by 9 (truncation).
-                        norm_reg <= to_signed(to_integer(acc) / 9, ACC_WIDTH);
+                        -- acc / 9 as multiply and shift.  Exact (truncating)
+                        -- for 0 .. 2295, the full range of a 3x3 sum of pixels.
+                        norm_reg <= signed(resize(shift_right(
+                            unsigned(acc(11 downto 0)) * to_unsigned(1821, 11),
+                            14), ACC_WIDTH));
                         state    <= SATURATE;
                     else
                         norm_reg <= acc;
@@ -266,7 +297,8 @@ begin
     -- ------------------------------------------------------------------
     -- Datapath control (combinational)
     -- ------------------------------------------------------------------
-    process (state, x, y, tap, coeff_base, border_reg, sat_reg, ram_dout, rom_dout)
+    process (state, x, y, tap, coeff_base, border_reg, sat_reg, ram_dout, rom_dout,
+             rd_valid, rd_first, rd_inside)
     begin
         proc_addr  <= (others => '0');
         proc_din   <= (others => '0');
@@ -296,22 +328,6 @@ begin
                     to_unsigned(coeff_base + tap, ROM_ADDR_WIDTH));
                 rom_re   <= '1';
 
-            when MAC_WAIT =>
-                -- Zero padding forces out-of-bounds pixels to 0; replication
-                -- padding clamps the address in FETCH so ram_dout is valid.
-                if (border_reg = BORDER_REPLICATE) or
-                   in_bounds(x + tap_col(tap), y + tap_row(tap)) then
-                    mac_pixel <= unsigned(ram_dout);
-                else
-                    mac_pixel <= (others => '0');
-                end if;
-                mac_coeff <= signed(rom_dout);
-                if tap = 0 then
-                    mac_clear <= '1';
-                else
-                    mac_enable <= '1';
-                end if;
-
             when WRITE =>
                 proc_addr <= std_logic_vector(
                     to_unsigned(OUTPUT_BASE + y * IMAGE_WIDTH + x, ADDR_WIDTH));
@@ -321,6 +337,18 @@ begin
             when others =>
                 null;
         end case;
+
+        -- MAC input: the pixel and coefficient read on the previous clock.
+        -- Out-of-bounds taps feed 0 (rd_inside = '0'); with replication the
+        -- address was already clamped, so every tap counts as inside.
+        if rd_valid = '1' then
+            if rd_inside = '1' then
+                mac_pixel <= unsigned(ram_dout);
+            end if;
+            mac_coeff  <= signed(rom_dout);
+            mac_clear  <= rd_first;
+            mac_enable <= not rd_first;
+        end if;
     end process;
 
     -- ------------------------------------------------------------------
