@@ -49,7 +49,6 @@ architecture rtl of Image_filter is
 
     type state_t is (
         IDLE,
-        INIT,
         FETCH,
         MAC_WAIT,
         NORMALIZE,
@@ -163,29 +162,28 @@ begin
             start_prev <= start;
 
             case state is
-                when IDLE =>
+                -- DONE is the resting state after an image; it accepts a
+                -- new Start exactly like IDLE.
+                when IDLE | DONE =>
                     if (start = '1') and (start_prev = '0') then
-                        state <= INIT;
+                        ack_reg <= '0';
+                        x       <= 0;
+                        y       <= 0;
+                        tap     <= 0;
+                        pass    <= '0';
+                        if edge_enable = '1' then
+                            mode_reg   <= MODE_EDGE;
+                            coeff_base <= SOBEL_GX_BASE;
+                        elsif filter_select = '1' then
+                            mode_reg   <= MODE_SHARP;
+                            coeff_base <= SHARP_BASE;
+                        else
+                            mode_reg   <= MODE_SMOOTH;
+                            coeff_base <= SMOOTH_BASE;
+                        end if;
+                        border_reg <= border_mode;
+                        state      <= FETCH;
                     end if;
-
-                when INIT =>
-                    ack_reg <= '0';
-                    x       <= 0;
-                    y       <= 0;
-                    tap     <= 0;
-                    pass    <= '0';
-                    if edge_enable = '1' then
-                        mode_reg   <= MODE_EDGE;
-                        coeff_base <= SOBEL_GX_BASE;
-                    elsif filter_select = '1' then
-                        mode_reg   <= MODE_SHARP;
-                        coeff_base <= SHARP_BASE;
-                    else
-                        mode_reg   <= MODE_SMOOTH;
-                        coeff_base <= SMOOTH_BASE;
-                    end if;
-                    border_reg <= border_mode;
-                    state      <= FETCH;
 
                 when FETCH =>
                     state <= MAC_WAIT;
@@ -248,7 +246,8 @@ begin
                     if x = IMAGE_WIDTH-1 then
                         x <= 0;
                         if y = IMAGE_HEIGHT-1 then
-                            state <= DONE;
+                            ack_reg <= '1';
+                            state   <= DONE;
                         else
                             y     <= y + 1;
                             state <= FETCH;
@@ -257,10 +256,6 @@ begin
                         x     <= x + 1;
                         state <= FETCH;
                     end if;
-
-                when DONE =>
-                    ack_reg <= '1';
-                    state   <= IDLE;
 
                 when others =>
                     state <= IDLE;
