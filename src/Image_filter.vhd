@@ -66,7 +66,7 @@ architecture rtl of Image_filter is
 
     signal mode_reg   : std_logic_vector(1 downto 0) := MODE_SMOOTH;
     signal border_reg : std_logic := BORDER_ZERO;
-    signal coeff_base : integer range 0 to SOBEL_GY_BASE := SMOOTH_BASE;
+    signal coeff_base : integer range 0 to SOBEL_GY_BASE;  -- follows mode_reg
     signal start_prev : std_logic := '0';
     signal ack_reg    : std_logic := '0';
 
@@ -153,6 +153,11 @@ architecture rtl of Image_filter is
 
 begin
 
+    -- ROM bank of the first MAC (the second MAC always reads Gy).
+    coeff_base <= SOBEL_GX_BASE when mode_reg = MODE_EDGE else
+                  SHARP_BASE    when mode_reg = MODE_SHARP else
+                  SMOOTH_BASE;
+
     -- ------------------------------------------------------------------
     -- Control FSM and counters
     -- ------------------------------------------------------------------
@@ -165,7 +170,6 @@ begin
             tap        <= 0;
             mode_reg   <= MODE_SMOOTH;
             border_reg <= BORDER_ZERO;
-            coeff_base <= SMOOTH_BASE;
             start_prev <= '0';
             ack_reg    <= '0';
             norm_reg   <= (others => '0');
@@ -201,14 +205,11 @@ begin
                         y       <= 0;
                         tap     <= 0;
                         if edge_enable = '1' then
-                            mode_reg   <= MODE_EDGE;
-                            coeff_base <= SOBEL_GX_BASE;
+                            mode_reg <= MODE_EDGE;
                         elsif filter_select = '1' then
-                            mode_reg   <= MODE_SHARP;
-                            coeff_base <= SHARP_BASE;
+                            mode_reg <= MODE_SHARP;
                         else
-                            mode_reg   <= MODE_SMOOTH;
-                            coeff_base <= SMOOTH_BASE;
+                            mode_reg <= MODE_SMOOTH;
                         end if;
                         border_reg <= border_mode;
                         state      <= FETCH;
