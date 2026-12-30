@@ -8,6 +8,7 @@ use work.image_filter_pkg.all;
 -- Data path:
 --   Input RAM -> 3x3 sliding window -> coefficient ROM -> MAC
 --             -> normalisation / gradient magnitude -> saturation -> Output RAM
+--   For Sobel, a second ROM and MAC compute Gy while the first compute Gx.
 --
 -- Start is rising-edge triggered.  Ack is asserted when the whole image
 -- has been written and stays asserted until the next Start (or reset).
@@ -65,7 +66,6 @@ architecture rtl of Image_filter is
 
     signal mode_reg   : std_logic_vector(1 downto 0) := MODE_SMOOTH;
     signal border_reg : std_logic := BORDER_ZERO;
-    signal pass       : std_logic := '0';  -- '0' = Gx / single pass, '1' = Gy
     signal coeff_base : integer range 0 to SOBEL_GY_BASE := SMOOTH_BASE;
     signal start_prev : std_logic := '0';
     signal ack_reg    : std_logic := '0';
@@ -76,7 +76,7 @@ architecture rtl of Image_filter is
     signal rd_inside : std_logic := '0';
 
     signal acc      : signed(ACC_WIDTH-1 downto 0);
-    signal gx_reg   : signed(ACC_WIDTH-1 downto 0) := (others => '0');
+    signal acc_gy   : signed(ACC_WIDTH-1 downto 0);  -- Sobel Gy sum
     signal norm_reg : signed(ACC_WIDTH-1 downto 0) := (others => '0');
     signal sat_reg  : unsigned(PIXEL_WIDTH-1 downto 0) := (others => '0');
 
@@ -100,6 +100,11 @@ architecture rtl of Image_filter is
     signal ram_dout : std_logic_vector(PIXEL_WIDTH-1 downto 0);
 
     signal rom_dout : std_logic_vector(COEFF_WIDTH-1 downto 0);
+
+    -- Second ROM and MAC, used for Sobel Gy.
+    signal rom_gy_addr  : std_logic_vector(ROM_ADDR_WIDTH-1 downto 0) := (others => '0');
+    signal rom_gy_dout  : std_logic_vector(COEFF_WIDTH-1 downto 0);
+    signal mac_coeff_gy : signed(COEFF_WIDTH-1 downto 0) := (others => '0');
 
     -- Row/column offset of each tap in the 3x3 window (no divider needed).
     type offset_t is array (0 to 8) of integer range -1 to 1;
@@ -160,13 +165,11 @@ begin
             tap        <= 0;
             mode_reg   <= MODE_SMOOTH;
             border_reg <= BORDER_ZERO;
-            pass       <= '0';
             coeff_base <= SMOOTH_BASE;
             start_prev <= '0';
             ack_reg    <= '0';
             norm_reg   <= (others => '0');
             sat_reg    <= (others => '0');
-            gx_reg     <= (others => '0');
             rd_valid   <= '0';
             rd_first   <= '0';
             rd_inside  <= '0';
@@ -197,7 +200,6 @@ begin
                         x       <= 0;
                         y       <= 0;
                         tap     <= 0;
-                        pass    <= '0';
                         if edge_enable = '1' then
                             mode_reg   <= MODE_EDGE;
                             coeff_base <= SOBEL_GX_BASE;
@@ -226,18 +228,9 @@ begin
 
                 when NORMALIZE =>
                     if mode_reg = MODE_EDGE then
-                        if pass = '0' then
-                            -- First pass (Gx) complete: save it and start Gy.
-                            gx_reg     <= acc;
-                            pass       <= '1';
-                            tap        <= 0;
-                            coeff_base <= SOBEL_GY_BASE;
-                            state      <= FETCH;
-                        else
-                            -- Second pass (Gy) complete: |Gx| + |Gy|.
-                            norm_reg <= abs(gx_reg) + abs(acc);
-                            state    <= SATURATE;
-                        end if;
+                        -- |Gx| + |Gy|: both sums are ready together.
+                        norm_reg <= abs(acc) + abs(acc_gy);
+                        state    <= SATURATE;
                     elsif mode_reg = MODE_SMOOTH then
                         -- acc / 9 as multiply and shift.  Exact (truncating)
                         -- for 0 .. 2295, the full range of a 3x3 sum of pixels.
@@ -266,14 +259,6 @@ begin
 
                 when NEXT_PIXEL =>
                     tap  <= 0;
-                    pass <= '0';
-                    if mode_reg = MODE_EDGE then
-                        coeff_base <= SOBEL_GX_BASE;
-                    elsif mode_reg = MODE_SHARP then
-                        coeff_base <= SHARP_BASE;
-                    else
-                        coeff_base <= SMOOTH_BASE;
-                    end if;
                     if x = IMAGE_WIDTH-1 then
                         x <= 0;
                         if y = IMAGE_HEIGHT-1 then
@@ -298,7 +283,7 @@ begin
     -- Datapath control (combinational)
     -- ------------------------------------------------------------------
     process (state, x, y, tap, coeff_base, border_reg, sat_reg, ram_dout, rom_dout,
-             rd_valid, rd_first, rd_inside)
+             rom_gy_dout, rd_valid, rd_first, rd_inside)
     begin
         proc_addr  <= (others => '0');
         proc_din   <= (others => '0');
@@ -306,6 +291,8 @@ begin
         proc_re    <= '0';
         rom_addr   <= (others => '0');
         rom_re     <= '0';
+        rom_gy_addr  <= (others => '0');
+        mac_coeff_gy <= (others => '0');
         mac_clear  <= '0';
         mac_enable <= '0';
         mac_pixel  <= (others => '0');
@@ -327,6 +314,8 @@ begin
                 rom_addr <= std_logic_vector(
                     to_unsigned(coeff_base + tap, ROM_ADDR_WIDTH));
                 rom_re   <= '1';
+                rom_gy_addr <= std_logic_vector(
+                    to_unsigned(SOBEL_GY_BASE + tap, ROM_ADDR_WIDTH));
 
             when WRITE =>
                 proc_addr <= std_logic_vector(
@@ -346,6 +335,7 @@ begin
                 mac_pixel <= unsigned(ram_dout);
             end if;
             mac_coeff  <= signed(rom_dout);
+            mac_coeff_gy <= signed(rom_gy_dout);
             mac_clear  <= rd_first;
             mac_enable <= not rd_first;
         end if;
@@ -416,6 +406,30 @@ begin
             pixel   => mac_pixel,
             coeff   => mac_coeff,
             acc_out => acc
+        );
+
+    rom_gy_inst : entity work.ROM_64x9
+        port map (
+            clock       => clock,
+            read_enable => rom_re,
+            address     => rom_gy_addr,
+            data_out    => rom_gy_dout
+        );
+
+    mac_gy_inst : entity work.MAC
+        generic map (
+            PIXEL_WIDTH => PIXEL_WIDTH,
+            COEFF_WIDTH => COEFF_WIDTH,
+            ACC_WIDTH   => ACC_WIDTH
+        )
+        port map (
+            clock   => clock,
+            reset   => reset,
+            clear   => mac_clear,
+            enable  => mac_enable,
+            pixel   => mac_pixel,
+            coeff   => mac_coeff_gy,
+            acc_out => acc_gy
         );
 
 end architecture rtl;
