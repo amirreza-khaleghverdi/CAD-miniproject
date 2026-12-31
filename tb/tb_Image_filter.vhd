@@ -27,6 +27,8 @@ architecture sim of tb_Image_filter is
     signal reset           : std_logic := '1';
     signal start           : std_logic := '0';
     signal filter_select   : std_logic := '0';
+    signal edge_enable     : std_logic := '0';
+    signal border_mode     : std_logic := '0';
     signal load_enable     : std_logic := '0';
     signal load_address    : std_logic_vector(ADDR_WIDTH-1 downto 0) := (others => '0');
     signal load_data       : std_logic_vector(PIXEL_WIDTH-1 downto 0) := (others => '0');
@@ -50,8 +52,8 @@ begin
             reset           => reset,
             start           => start,
             filter_select   => filter_select,
-            edge_enable     => '0',
-            border_mode     => '0',
+            edge_enable     => edge_enable,
+            border_mode     => border_mode,
             load_enable     => load_enable,
             load_address    => load_address,
             load_data       => load_data,
@@ -102,11 +104,10 @@ begin
         load_enable <= '0';
 
         -- 4. Smoothening filter.
-        run_filter_test(
-            '0', SMOOTH_OUT, IMG_W, IMG_H, N,
-            input_img, out_img,
-            clock, start, filter_select, ack,
-            out_read_enable, out_address, out_data, errors);
+        run_mode_test(MODE_SMOOTH, BORDER_ZERO, SMOOTH_OUT,
+                      IMG_W, IMG_H, N, input_img, out_img,
+                      clock, start, filter_select, edge_enable, border_mode,
+                      ack, out_read_enable, out_address, out_data, errors);
 
         assert errors = 0
             report "SMOOTHENING TEST FAILED with " & integer'image(errors) &
@@ -115,11 +116,10 @@ begin
         total_errors := errors;
 
         -- 5. Sharpening filter.
-        run_filter_test(
-            '1', SHARP_OUT, IMG_W, IMG_H, N,
-            input_img, out_img,
-            clock, start, filter_select, ack,
-            out_read_enable, out_address, out_data, errors);
+        run_mode_test(MODE_SHARP, BORDER_ZERO, SHARP_OUT,
+                      IMG_W, IMG_H, N, input_img, out_img,
+                      clock, start, filter_select, edge_enable, border_mode,
+                      ack, out_read_enable, out_address, out_data, errors);
 
         assert errors = 0
             report "SHARPENING TEST FAILED with " & integer'image(errors) &
