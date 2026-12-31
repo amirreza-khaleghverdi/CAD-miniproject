@@ -5,7 +5,7 @@
 #   src/**/*.vhd            RTL sources
 #   tb/**/*.vhd             testbenches
 #   data/*.hex, data/*.py   test inputs and generator
-#   scripts/*               simulation and verification scripts
+#   *.do                    simulation and image conversion scripts
 #   results/*.hex           actual simulation outputs
 #   results/*.pgm           converted result images
 #   results/tb_*_log.*      actual simulation logs
@@ -118,11 +118,14 @@ db/
 incremental_db/
 output_files/
 .Xil/
-.gen/
-.cache/
-.runs/
-.sim/
-.ip_user_files/
+*.gen/
+*.cache/
+*.runs/
+*.sim/
+*.hw/
+*.ip_user_files/
+*.jou
+*.mti
 
 # ---------------------------------------------------------------------------
 # Explicitly keep committed results that demonstrate/verify the design
